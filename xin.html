@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f9fc">
+  <title>心动 · 火与水</title>
+  <style>
+    :root {
+      --ink: #1a2433;
+      --dim: rgba(40, 55, 80, .55);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: #f7f9fc; color: var(--ink);
+      overflow: hidden;
+      font-family: "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+      user-select: none;
+    }
+    #scene {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; touch-action: none; cursor: grab;
+    }
+    #scene:active { cursor: grabbing; }
+    .veil {
+      position: fixed; inset: 0; pointer-events: none; z-index: 1;
+      background:
+        radial-gradient(ellipse 38% 46% at 32% 50%, rgba(255, 80, 30, .16), transparent 68%),
+        radial-gradient(ellipse 38% 46% at 68% 50%, rgba(40, 120, 255, .16), transparent 68%);
+    }
+    .hud {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      display: grid; align-content: space-between; justify-items: center;
+      padding: calc(28px + env(safe-area-inset-top)) 20px calc(88px + env(safe-area-inset-bottom));
+    }
+    .copy {
+      text-align: center;
+      opacity: 0;
+      animation: rise 1.5s ease 0.45s both;
+    }
+    .copy .kicker {
+      margin: 0 0 12px;
+      font-size: 12px; letter-spacing: 0.48em; color: var(--dim);
+    }
+    .copy h1 {
+      margin: 0;
+      font-family: "Songti SC", Didot, Palatino, serif;
+      font-weight: 400;
+      font-size: clamp(36px, 7vw, 72px);
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      background: linear-gradient(110deg, #ff4d1f 0%, #ff8a3d 30%, #4aa3ff 70%, #1d6dff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .copy p {
+      margin: 14px 0 0;
+      font-family: "Songti SC", Palatino, serif;
+      font-size: clamp(13px, 2vw, 16px);
+      letter-spacing: 0.28em; color: var(--dim);
+    }
+    .hint {
+      text-align: center;
+      font-size: 12px; letter-spacing: 0.24em;
+      color: rgba(40, 55, 80, .4);
+      opacity: 0; animation: rise 1.3s ease 1.4s both;
+    }
+    .dock {
+      position: fixed; z-index: 4;
+      left: calc(16px + env(safe-area-inset-left));
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .dock a, .dock button {
+      border: 1px solid rgba(40, 55, 80, .14);
+      background: rgba(255, 255, 255, .7);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 10px 14px;
+      font: inherit; font-size: 12px; letter-spacing: 0.08em;
+      text-decoration: none; cursor: pointer;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .dock a:hover, .dock button:hover { background: #fff; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .copy, .hint { animation: none; opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="火与水的三维心动"></canvas>
+  <div class="veil"></div>
+  <div class="hud">
+    <div class="copy">
+      <p class="kicker">FOR YOU</p>
+      <h1>心动</h1>
+      <p>拖动旋转 · 滚轮拉近 · 点击点亮</p>
+    </div>
+    <p class="hint">一边是火 · 一边是水</p>
+  </div>
+  <div class="dock">
+    <button id="sound" type="button" aria-pressed="false">声音 关</button>
+    <button id="auto" type="button" aria-pressed="true">自转 开</button>
+    <a href="./index.html">冬夜礼物</a>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const canvas = document.getElementById("scene");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance"
+    });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf7f9fc);
+
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    camera.position.set(0.12, 0.15, 5.5);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 2.4;
+    controls.maxDistance = 8.5;
+    controls.autoRotate = !reduce;
+    controls.autoRotateSpeed = 0.5;
+    controls.target.set(0, 0.05, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+    const fireLight = new THREE.PointLight(0xff6028, 55, 14, 2);
+    fireLight.position.set(-1.8, 0.6, 2.4);
+    scene.add(fireLight);
+    const waterLight = new THREE.PointLight(0x3a8cff, 55, 14, 2);
+    waterLight.position.set(1.8, 0.6, 2.4);
+    scene.add(waterLight);
+    const front = new THREE.DirectionalLight(0xffffff, 0.75);
+    front.position.set(0, 2.5, 5);
+    scene.add(front);
+
+    function heartPoint(t, scale = 0.118) {
+      return {
+        x: 16 * Math.pow(Math.sin(t), 3) * scale,
+        y: (
+          13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)
+        ) * scale
+      };
+    }
+
+    function makeHeartGeometry() {
+      const shape = new THREE.Shape();
+      const n = 400;
+      for (let i = 0; i <= n; i++) {
+        const p = heartPoint((i / n) * Math.PI * 2);
+        if (i === 0) shape.moveTo(p.x, p.y);
+        else shape.lineTo(p.x, p.y);
+      }
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.48,
+        bevelEnabled: true,
+        bevelThickness: 0.18,
+        bevelSize: 0.08,
+        bevelSegments: 12,
+        curveSegments: 72
+      });
+      geo.center();
+      const pos = geo.attributes.position;
+      let maxR = 0;
+      for (let i = 0; i < pos.count; i++) {
+        maxR = Math.max(maxR, Math.hypot(pos.getX(i), pos.getY(i)));
+      }
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const r = Math.hypot(x, y) / Math.max(maxR, 1e-6);
+        const puff = Math.pow(Math.max(0, 1 - r * r), 0.68) * 0.28;
+        pos.setZ(i, z + (z >= 0 ? 1 : -1) * puff);
+      }
+      pos.needsUpdate = true;
+      geo.scale(1.05, 1.1, 1.05);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const heartUniforms = {
+      uTime: { value: 0 },
+      uBeat: { value: 0 }
+    };
+
+    const heartMat = new THREE.ShaderMaterial({
+      uniforms: heartUniforms,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: true,
+      vertexShader: `
+        varying vec3 vPos;
+        varying vec3 vN;
+        void main() {
+          vPos = position;
+          vN = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uBeat;
+        varying vec3 vPos;
+        varying vec3 vN;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float a = hash(i);
+          float b = hash(i + vec2(1.0, 0.0));
+          float c = hash(i + vec2(0.0, 1.0));
+          float d = hash(i + vec2(1.0, 1.0));
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+          for (int i = 0; i < 6; i++) {
+            v += a * noise(p);
+            p = m * p;
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          float t = uTime;
+          vec2 p = vPos.xy;
+          float r = length(p * vec2(1.0, 0.92));
+
+          float seam = fbm(vec2(p.y * 3.1 + t * 0.55, t * 0.3)) - 0.5;
+          float side = smoothstep(-0.2, 0.2, p.x + seam * 0.38);
+
+          // swirling domain warp for liquid/flame feel
+          vec2 q = p * 2.6;
+          q += 0.55 * vec2(
+            fbm(q + vec2(0.0, t * 0.7)),
+            fbm(q + vec2(5.2, -t * 0.85))
+          );
+
+          // FIRE
+          vec2 fp = q + vec2(1.1, 0.0);
+          float f1 = fbm(fp + vec2(0.0, -t * 1.55));
+          float f2 = fbm(fp * 1.9 + vec2(t * 0.5, -t * 1.05));
+          float fireBand = clamp(f1 * 0.5 + f2 * 0.6, 0.0, 1.0);
+          vec3 fireCol = mix(vec3(0.78, 0.06, 0.02), vec3(1.0, 0.3, 0.04), smoothstep(0.1, 0.4, fireBand));
+          fireCol = mix(fireCol, vec3(1.0, 0.78, 0.22), smoothstep(0.4, 0.7, fireBand));
+          fireCol = mix(fireCol, vec3(1.0, 0.97, 0.8), smoothstep(0.7, 0.95, fireBand));
+          fireCol += vec3(0.3, 0.1, 0.0) * uBeat;
+
+          // WATER
+          vec2 wp = q - vec2(1.1, 0.0);
+          float w1 = fbm(wp + vec2(-t * 1.0, t * 0.65));
+          float w2 = fbm(wp * 1.85 + vec2(t * 0.7, t * 1.1));
+          float waterBand = clamp(w1 * 0.5 + w2 * 0.6, 0.0, 1.0);
+          vec3 waterCol = mix(vec3(0.04, 0.2, 0.75), vec3(0.1, 0.5, 1.0), smoothstep(0.1, 0.4, waterBand));
+          waterCol = mix(waterCol, vec3(0.4, 0.85, 1.0), smoothstep(0.4, 0.7, waterBand));
+          waterCol = mix(waterCol, vec3(0.9, 0.98, 1.0), smoothstep(0.7, 0.95, waterBand));
+          waterCol += vec3(0.06, 0.14, 0.32) * uBeat;
+
+          vec3 col = mix(fireCol, waterCol, side);
+
+          float fres = pow(1.0 - abs(dot(normalize(vN), vec3(0.0, 0.12, 1.0))), 2.2);
+          col += mix(vec3(1.0, 0.5, 0.12), vec3(0.35, 0.75, 1.0), side) * fres * 0.6;
+          col *= 0.94 + uBeat * 0.16;
+
+          // wispy edge splash
+          float edgeNoise = fbm(p * 3.5 + vec2(t * 0.4, -t * 0.3));
+          float edge = smoothstep(1.55, 2.35, r + edgeNoise * 0.45);
+          float alpha = 1.0 - edge * 0.85;
+          if (alpha < 0.08) discard;
+
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+
+    const heart = new THREE.Mesh(makeHeartGeometry(), heartMat);
+
+    function makeGlowTex(kind) {
+      const c = document.createElement("canvas");
+      c.width = 128; c.height = 128;
+      const g = c.getContext("2d");
+      const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      if (kind === "fire") {
+        grd.addColorStop(0, "rgba(255,240,180,1)");
+        grd.addColorStop(0.25, "rgba(255,120,30,0.95)");
+        grd.addColorStop(0.6, "rgba(255,40,0,0.35)");
+        grd.addColorStop(1, "rgba(255,0,0,0)");
+      } else {
+        grd.addColorStop(0, "rgba(255,255,255,1)");
+        grd.addColorStop(0.25, "rgba(120,200,255,0.95)");
+        grd.addColorStop(0.6, "rgba(30,90,255,0.35)");
+        grd.addColorStop(1, "rgba(0,40,255,0)");
+      }
+      g.fillStyle = grd;
+      g.beginPath();
+      g.arc(64, 64, 62, 0, Math.PI * 2);
+      g.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const fireTex = makeGlowTex("fire");
+    const waterTex = makeGlowTex("water");
+
+    function createSwirlParticles(kind, count) {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const seeds = new Float32Array(count * 4);
+      const isFire = kind === "fire";
+
+      for (let i = 0; i < count; i++) {
+        const t = Math.random() * Math.PI * 2;
+        const along = 0.55 + Math.random() * 0.7;
+        const p = heartPoint(t, 0.118 * along);
+        const sideGate = isFire ? p.x < 0.35 : p.x > -0.35;
+        let x = p.x;
+        let y = p.y;
+        if (!sideGate) {
+          x = isFire ? -Math.abs(x) - 0.15 : Math.abs(x) + 0.15;
+        }
+        const outward = 0.85 + Math.random() * 0.55;
+        positions[i * 3] = x * outward + (isFire ? -0.15 : 0.15) * Math.random();
+        positions[i * 3 + 1] = y * outward + (Math.random() - 0.5) * 0.35;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 0.85;
+
+        if (isFire) {
+          const hot = Math.random();
+          colors[i * 3] = 1;
+          colors[i * 3 + 1] = 0.25 + hot * 0.55;
+          colors[i * 3 + 2] = 0.05 + hot * 0.15;
+        } else {
+          const cold = Math.random();
+          colors[i * 3] = 0.25 + cold * 0.55;
+          colors[i * 3 + 1] = 0.55 + cold * 0.35;
+          colors[i * 3 + 2] = 1;
+        }
+
+        seeds[i * 4] = Math.random() * Math.PI * 2;
+        seeds[i * 4 + 1] = 0.5 + Math.random() * 1.6;
+        seeds[i * 4 + 2] = 0.12 + Math.random() * 0.5;
+        seeds[i * 4 + 3] = Math.random();
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4));
+      geo.userData.base = positions.slice(0);
+
+      const mat = new THREE.PointsMaterial({
+        map: isFire ? fireTex : waterTex,
+        size: isFire ? 0.26 : 0.24,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.85,
+        vertexColors: true,
+        sizeAttenuation: true
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.userData.kind = kind;
+      return pts;
+    }
+
+    const fireParts = createSwirlParticles("fire", 680);
+    const waterParts = createSwirlParticles("water", 680);
+
+    const group = new THREE.Group();
+    group.add(heart);
+    group.add(fireParts);
+    group.add(waterParts);
+    scene.add(group);
+
+    const auraFire = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: fireTex,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    auraFire.position.set(-0.95, 0.2, -0.35);
+    auraFire.scale.set(4.2, 4.2, 1);
+    group.add(auraFire);
+
+    const auraWater = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: waterTex,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    auraWater.position.set(0.95, 0.2, -0.35);
+    auraWater.scale.set(4.2, 4.2, 1);
+    group.add(auraWater);
+
+    let beat = 0;
+    let nextBeat = 0;
+    let time = 0;
+    let audio = { ctx: null, master: null, on: false };
+    let autoSpin = !reduce;
+
+    function pulse(force) {
+      beat = Math.max(beat, force);
+      if (audio.on) thump(force);
+    }
+
+    function ensureAudio() {
+      if (audio.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const master = ac.createGain();
+      master.gain.value = 0.0001;
+      master.connect(ac.destination);
+      audio.ctx = ac;
+      audio.master = master;
+    }
+
+    function thump(force) {
+      if (!audio.ctx || !audio.master) return;
+      const now = audio.ctx.currentTime;
+      const osc = audio.ctx.createOscillator();
+      const gain = audio.ctx.createGain();
+      const filter = audio.ctx.createBiquadFilter();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(68 + force * 22, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.3);
+      filter.type = "lowpass";
+      filter.frequency.value = 220;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.08 + force * 0.04, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audio.master);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    }
+
+    function animateParticles(points, t) {
+      const pos = points.geometry.attributes.position;
+      const base = points.geometry.userData.base;
+      const seeds = points.geometry.attributes.aSeed;
+      const kind = points.userData.kind;
+      for (let i = 0; i < pos.count; i++) {
+        const sx = seeds.getX(i);
+        const sy = seeds.getY(i);
+        const sz = seeds.getZ(i);
+        const sw = seeds.getW(i);
+        const bx = base[i * 3];
+        const by = base[i * 3 + 1];
+        const bz = base[i * 3 + 2];
+        if (kind === "fire") {
+          const rise = ((t * sy * 0.55 + sw) % 1.6);
+          pos.setXYZ(
+            i,
+            bx + Math.sin(t * 2.1 + sx) * 0.14 * sz,
+            by + rise * 0.62 - 0.2,
+            bz + Math.cos(t * 1.7 + sx) * 0.12
+          );
+        } else {
+          const ang = t * sy * 0.9 + sx;
+          pos.setXYZ(
+            i,
+            bx + Math.cos(ang) * 0.2 * sz,
+            by + Math.sin(ang * 1.25) * 0.16 * sz,
+            bz + Math.sin(ang * 0.85) * 0.14
+          );
+        }
+      }
+      pos.needsUpdate = true;
+    }
+
+    function resize() {
+      const w = canvas.clientWidth || innerWidth;
+      const h = canvas.clientHeight || innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    }
+
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.033, (now - (frame.last || now)) / 1000 || 0.016);
+      frame.last = now;
+      time += dt;
+
+      if (!reduce && time > nextBeat) {
+        pulse(0.68);
+        nextBeat = time + 1.05;
+        if (Math.random() > 0.55) nextBeat += 0.14;
+      }
+      beat = Math.max(0, beat - dt * 2.1);
+
+      heartUniforms.uTime.value = time;
+      heartUniforms.uBeat.value = beat;
+
+      const scale = 1 + beat * 0.055;
+      group.scale.setScalar(scale);
+
+      fireLight.intensity = 42 + beat * 30;
+      waterLight.intensity = 42 + beat * 30;
+      auraFire.material.opacity = 0.34 + beat * 0.2;
+      auraWater.material.opacity = 0.34 + beat * 0.2;
+
+      if (!reduce) {
+        animateParticles(fireParts, time);
+        animateParticles(waterParts, time);
+      }
+
+      group.rotation.y += dt * 0.035;
+      controls.autoRotate = autoSpin;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    canvas.addEventListener("pointerdown", () => pulse(1));
+
+    document.getElementById("sound").addEventListener("click", () => {
+      ensureAudio();
+      if (audio.ctx && audio.ctx.state === "suspended") audio.ctx.resume();
+      audio.on = !audio.on;
+      const btn = document.getElementById("sound");
+      btn.setAttribute("aria-pressed", audio.on ? "true" : "false");
+      btn.textContent = audio.on ? "声音 开" : "声音 关";
+      if (audio.master) {
+        audio.master.gain.setTargetAtTime(audio.on ? 0.6 : 0.0001, audio.ctx.currentTime, 0.2);
+      }
+      if (audio.on) pulse(0.9);
+    });
+
+    document.getElementById("auto").addEventListener("click", () => {
+      autoSpin = !autoSpin;
+      const btn = document.getElementById("auto");
+      btn.setAttribute("aria-pressed", autoSpin ? "true" : "false");
+      btn.textContent = autoSpin ? "自转 开" : "自转 关";
+    });
+
+    addEventListener("resize", resize);
+    resize();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

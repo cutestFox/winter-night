@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!-- <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -253,7 +253,7 @@
       backdrop-filter: blur(18px) saturate(1.15);
       -webkit-backdrop-filter: blur(18px) saturate(1.15);
     }
-    #panel-btn, #restore, .dock button, #wish button {
+    #panel-btn, #restore, .dock button, .dock a, #wish button {
       color: var(--ink); cursor: pointer;
     }
     #panel-btn, #restore {
@@ -304,13 +304,14 @@
       flex: 1; border: 0; border-radius: 999px; padding: 8px 10px;
       background: rgba(255,255,255,.08); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer;
     }
-    .row button:hover, #wish button:hover, .dock button:hover { background: rgba(255,255,255,.16); }
+    .row button:hover, #wish button:hover, .dock button:hover, .dock a:hover { background: rgba(255,255,255,.16); }
     #dock {
       position: fixed; z-index: 4; left: calc(16px + env(safe-area-inset-left));
       bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 8px;
     }
-    .dock button {
+    .dock button, .dock a {
       border: 0; border-radius: 999px; padding: 10px 14px; font: inherit; font-size: 12px; letter-spacing: 0.06em;
+      text-decoration: none; display: inline-flex; align-items: center;
     }
     #wish {
       position: fixed; z-index: 5; left: calc(16px + env(safe-area-inset-left));
@@ -424,6 +425,7 @@
   <div id="dock" class="chrome">
     <button id="sound" class="glass" type="button" aria-pressed="false">声音 关</button>
     <button id="wish-btn" class="glass" type="button">添加祝福语</button>
+    <a id="xin-link" class="glass" href="./xin.html">心动</a>
   </div>
   <form id="wish" class="glass chrome" hidden>
     <input id="wish-text" maxlength="24" placeholder="写一句想对她说的话" autocomplete="off">
@@ -2824,4 +2826,4 @@
     requestAnimationFrame(frame);
   </script>
 </body>
-</html>
+</html> -->
