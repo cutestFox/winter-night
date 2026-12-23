@@ -225,10 +225,11 @@
     .egg-heart svg { width: 36px; height: 36px; }
     .egg-line {
       margin: 0; font-family: "Songti SC", Palatino, serif;
-      font-size: 30px; line-height: 1.9; letter-spacing: 0.1em; color: #683440;
+      font-size: 26px; line-height: 1.9; letter-spacing: 0.1em; color: #683440;
     }
     .egg-sub {
-      margin: 18px 0 36px; font-size: 14px; letter-spacing: 0.22em; color: #a8747c;
+      margin: 18px 0 36px; font-size: 14px; letter-spacing: 0.18em; color: #a8747c;
+      line-height: 1.8;
     }
     .egg-actions { display: flex; justify-content: center; gap: 36px; }
     #game-status {
@@ -240,7 +241,7 @@
       #game-board { transform: scale(0.62); transform-origin: top center; height: 242px; margin-bottom: 0; }
       #game-slots { transform: scale(0.62); transform-origin: top center; margin-top: -8px; }
       .egg-box { padding: 40px 8px 16px; }
-      .egg-line { font-size: 26px; }
+      .egg-line { font-size: 22px; }
     }
     .glass {
       background: var(--glass);
@@ -2175,8 +2176,8 @@
     document.getElementById("opt-cruise").addEventListener("change", (e) => { state.cruise = e.target.checked; });
     document.getElementById("opt-breath").addEventListener("change", (e) => { state.breathOn = e.target.checked; });
     const letters = [
-      "跟你在一起的时光特别安心，这种感觉我不想再假装。\n我没什么浪漫天分，但对你是真的认真。",
-      "我嘴笨，不会说话\n但是想你、想认真对你的心是真的\n有时候词不达意、磕磕绊绊\n希望你别介意\n时间会证明我不是一时兴起\n因为你，所以想把我的专一\n心动和热情都给你\n但一不小心太喜欢你了\n我又成了幼稚、又小心眼\n爱吃醋嫉妒心火爆棚的讨厌鬼\n我真的很笨，总找不到话题跟你聊天\n怕你觉得我在敷衍你\n其实我很喜欢你\n也很害怕失去你"
+      "和你待着的时候，心里会慢慢静下来。\n有些话我还不太会说，但靠近你这件事，我想认真一点。",
+      "我嘴笨，常常找不到合适的话。\n可每次想起你，还是会想把今天过得认真一点。\n有时候说着说着就词不达意，希望你别放在心上。\n时间会慢慢说明，这不是一时兴起。\n因为遇见你，我开始在意那些细小的事：\n你会不会冷，会不会累，会不会觉得被忽略。\n偶尔也会有点别扭，怕自己问得太多。\n我不太会聊天，却很珍惜你回我的每一句。\n若你愿意，往后的日子，我想走得再近一些。"
     ];
     let letterIndex = 0;
 
@@ -2668,8 +2669,8 @@
       board.innerHTML =
         '<div class="egg-box">' +
           '<div class="egg-heart">' + tileKinds[0].svg + '</div>' +
-          '<p class="egg-line">小高&nbsp;&nbsp;我发现我好像喜欢你</p>' +
-          '<p class="egg-sub">藏在三关之后的小心意</p>' +
+          '<p class="egg-line">小高<br>我想把往后的冬天<br>慢慢走给你看</p>' +
+          '<p class="egg-sub">有些心意，先轻轻放在这里</p>' +
           '<div class="egg-actions">' +
             '<button id="egg-replay" class="quiet" type="button">再玩一次</button>' +
             '<button id="egg-close" class="quiet" type="button">收起</button>' +
