@@ -118,7 +118,7 @@
     <p class="kicker">FOR YOU</p>
     <h1 id="title">冬夜将至</h1>
     <div class="bar"><i id="progress"></i></div>
-    <p class="hint" id="hint">点击开启烟花音效 · 再点可提前进入</p>
+    <p class="hint" id="hint">烟花盛典进行中 · 点击可提前进入</p>
   </div>
   <div class="flash" id="flash"></div>
   <div class="greet" id="greet" aria-hidden="true">
@@ -167,7 +167,7 @@
     let flash = 0;
     let shake = 0;
     let painted = false;
-    const audio = { ctx: null, master: null, noise: null };
+    const audio = { ctx: null, master: null, noise: null, unlocked: false };
 
     function ensureAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -175,89 +175,185 @@
       if (!audio.ctx) {
         const ac = new AC();
         const master = ac.createGain();
-        master.gain.value = 0.72;
-        master.connect(ac.destination);
-        const noise = ac.createBuffer(1, ac.sampleRate * 1.2, ac.sampleRate);
+        master.gain.value = 1;
+        const comp = ac.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.knee.value = 18;
+        comp.ratio.value = 8;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.18;
+        master.connect(comp);
+        comp.connect(ac.destination);
+        const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
         const data = noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
         audio.ctx = ac;
         audio.master = master;
         audio.noise = noise;
       }
-      if (audio.ctx.state === "suspended") audio.ctx.resume();
-    }
-
-    function playLaunch() {
-      if (!audio.ctx || audio.ctx.state !== "running") return;
-      const t = audio.ctx.currentTime;
-      const osc = audio.ctx.createOscillator();
-      const gain = audio.ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(160 + Math.random() * 40, t);
-      osc.frequency.exponentialRampToValueAtTime(680 + Math.random() * 160, t + 0.52);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.045, t + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.58);
-      osc.connect(gain);
-      gain.connect(audio.master);
-      osc.start(t);
-      osc.stop(t + 0.6);
-    }
-
-    function playBurst(scale, kind) {
-      if (!audio.ctx || audio.ctx.state !== "running") return;
-      const t = audio.ctx.currentTime;
-      const boom = audio.ctx.createBufferSource();
-      boom.buffer = audio.noise;
-      const filter = audio.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(kind === "willow" ? 900 : 1400, t);
-      filter.frequency.exponentialRampToValueAtTime(180, t + 0.38);
-      const noiseGain = audio.ctx.createGain();
-      const peak = Math.min(0.28, 0.12 + 0.1 * scale);
-      noiseGain.gain.setValueAtTime(0.0001, t);
-      noiseGain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-      boom.connect(filter);
-      filter.connect(noiseGain);
-      noiseGain.connect(audio.master);
-      boom.start(t);
-      boom.stop(t + 0.45);
-
-      const thump = audio.ctx.createOscillator();
-      const thumpGain = audio.ctx.createGain();
-      thump.type = "sine";
-      thump.frequency.setValueAtTime(kind === "heart" ? 78 : 92, t);
-      thump.frequency.exponentialRampToValueAtTime(38, t + 0.28);
-      thumpGain.gain.setValueAtTime(0.0001, t);
-      thumpGain.gain.exponentialRampToValueAtTime(0.16 * scale, t + 0.01);
-      thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-      thump.connect(thumpGain);
-      thumpGain.connect(audio.master);
-      thump.start(t);
-      thump.stop(t + 0.34);
-    }
-
-    function playCrackle() {
-      if (!audio.ctx || audio.ctx.state !== "running") return;
-      const t = audio.ctx.currentTime;
-      for (let i = 0; i < 5; i++) {
-        const src = audio.ctx.createBufferSource();
-        src.buffer = audio.noise;
-        const gain = audio.ctx.createGain();
-        const filter = audio.ctx.createBiquadFilter();
-        filter.type = "highpass";
-        filter.frequency.value = 1800;
-        const startAt = t + i * 0.028 + Math.random() * 0.02;
-        gain.gain.setValueAtTime(0.0001, startAt);
-        gain.gain.exponentialRampToValueAtTime(0.05, startAt + 0.004);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.05);
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(audio.master);
-        src.start(startAt);
-        src.stop(startAt + 0.06);
+      if (audio.ctx.state === "suspended") {
+        audio.ctx.resume().then(() => {
+          audio.unlocked = audio.ctx.state === "running";
+          if (audio.unlocked) kickAudio();
+        }).catch(() => {});
+      } else {
+        audio.unlocked = audio.ctx.state === "running";
       }
+    }
+
+    function kickAudio() {
+      if (!audio.ctx || audio.ctx.state !== "running" || audio.kicked) return;
+      audio.kicked = true;
+      const src = audio.ctx.createBufferSource();
+      src.buffer = audio.noise;
+      const gain = audio.ctx.createGain();
+      gain.gain.value = 0.0001;
+      src.connect(gain);
+      gain.connect(audio.master);
+      src.start();
+      src.stop(audio.ctx.currentTime + 0.03);
+    }
+
+    function audioOut(x) {
+      if (!audio.ctx) return null;
+      if (!audio.ctx.createStereoPanner || x == null) return audio.master;
+      const pan = audio.ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.8, Math.min(0.8, (x / Math.max(1, w)) * 2 - 1));
+      pan.connect(audio.master);
+      return pan;
+    }
+
+    function playWhenReady(fn) {
+      ensureAudio();
+      if (audio.ctx && audio.ctx.state === "running") fn();
+    }
+
+    function playLaunch(x) {
+      playWhenReady(() => {
+        const t = audio.ctx.currentTime;
+        const dest = audioOut(x);
+        const whistle = audio.ctx.createOscillator();
+        const whistleGain = audio.ctx.createGain();
+        whistle.type = "sine";
+        whistle.frequency.setValueAtTime(420 + Math.random() * 80, t);
+        whistle.frequency.exponentialRampToValueAtTime(1480 + Math.random() * 220, t + 0.62);
+        whistleGain.gain.setValueAtTime(0.0001, t);
+        whistleGain.gain.exponentialRampToValueAtTime(0.11, t + 0.06);
+        whistleGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.68);
+        whistle.connect(whistleGain);
+        whistleGain.connect(dest);
+        whistle.start(t);
+        whistle.stop(t + 0.7);
+
+        const whoosh = audio.ctx.createBufferSource();
+        whoosh.buffer = audio.noise;
+        const whooshFilter = audio.ctx.createBiquadFilter();
+        whooshFilter.type = "bandpass";
+        whooshFilter.frequency.setValueAtTime(700, t);
+        whooshFilter.frequency.exponentialRampToValueAtTime(1800, t + 0.55);
+        whooshFilter.Q.value = 0.8;
+        const whooshGain = audio.ctx.createGain();
+        whooshGain.gain.setValueAtTime(0.0001, t);
+        whooshGain.gain.exponentialRampToValueAtTime(0.08, t + 0.08);
+        whooshGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+        whoosh.connect(whooshFilter);
+        whooshFilter.connect(whooshGain);
+        whooshGain.connect(dest);
+        whoosh.start(t);
+        whoosh.stop(t + 0.64);
+      });
+    }
+
+    function playBurst(scale, kind, x) {
+      playWhenReady(() => {
+        const t = audio.ctx.currentTime;
+        const dest = audioOut(x);
+        const power = Math.max(0.7, scale);
+
+        const thump = audio.ctx.createOscillator();
+        const thumpGain = audio.ctx.createGain();
+        thump.type = "sine";
+        thump.frequency.setValueAtTime(kind === "heart" ? 96 : 118, t);
+        thump.frequency.exponentialRampToValueAtTime(32, t + 0.38);
+        thumpGain.gain.setValueAtTime(0.0001, t);
+        thumpGain.gain.exponentialRampToValueAtTime(0.55 * power, t + 0.012);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
+        thump.connect(thumpGain);
+        thumpGain.connect(dest);
+        thump.start(t);
+        thump.stop(t + 0.48);
+
+        const boom = audio.ctx.createBufferSource();
+        boom.buffer = audio.noise;
+        const boomFilter = audio.ctx.createBiquadFilter();
+        boomFilter.type = "lowpass";
+        boomFilter.frequency.setValueAtTime(kind === "willow" ? 1100 : 1800, t);
+        boomFilter.frequency.exponentialRampToValueAtTime(160, t + 0.55);
+        const boomGain = audio.ctx.createGain();
+        boomGain.gain.setValueAtTime(0.0001, t);
+        boomGain.gain.exponentialRampToValueAtTime(0.42 * power, t + 0.01);
+        boomGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+        boom.connect(boomFilter);
+        boomFilter.connect(boomGain);
+        boomGain.connect(dest);
+        boom.start(t);
+        boom.stop(t + 0.64);
+
+        const crack = audio.ctx.createBufferSource();
+        crack.buffer = audio.noise;
+        const crackFilter = audio.ctx.createBiquadFilter();
+        crackFilter.type = "highpass";
+        crackFilter.frequency.value = 1600;
+        const crackGain = audio.ctx.createGain();
+        crackGain.gain.setValueAtTime(0.0001, t);
+        crackGain.gain.exponentialRampToValueAtTime(0.22 * power, t + 0.004);
+        crackGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        crack.connect(crackFilter);
+        crackFilter.connect(crackGain);
+        crackGain.connect(dest);
+        crack.start(t);
+        crack.stop(t + 0.14);
+
+        const rumble = audio.ctx.createBufferSource();
+        rumble.buffer = audio.noise;
+        const rumbleFilter = audio.ctx.createBiquadFilter();
+        rumbleFilter.type = "lowpass";
+        rumbleFilter.frequency.value = 220;
+        const rumbleGain = audio.ctx.createGain();
+        rumbleGain.gain.setValueAtTime(0.0001, t + 0.04);
+        rumbleGain.gain.exponentialRampToValueAtTime(0.16 * power, t + 0.1);
+        rumbleGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+        rumble.connect(rumbleFilter);
+        rumbleFilter.connect(rumbleGain);
+        rumbleGain.connect(dest);
+        rumble.start(t);
+        rumble.stop(t + 1.18);
+      });
+    }
+
+    function playCrackle(x) {
+      playWhenReady(() => {
+        const t = audio.ctx.currentTime;
+        const dest = audioOut(x);
+        for (let i = 0; i < 9; i++) {
+          const src = audio.ctx.createBufferSource();
+          src.buffer = audio.noise;
+          const gain = audio.ctx.createGain();
+          const filter = audio.ctx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.value = 2200 + Math.random() * 2600;
+          filter.Q.value = 1.4;
+          const startAt = t + i * 0.026 + Math.random() * 0.03;
+          gain.gain.setValueAtTime(0.0001, startAt);
+          gain.gain.exponentialRampToValueAtTime(0.12, startAt + 0.003);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.055);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(dest);
+          src.start(startAt);
+          src.stop(startAt + 0.06);
+        }
+      });
     }
 
     function rand(a, b) { return a + Math.random() * (b - a); }
@@ -294,7 +390,7 @@
         trail: [],
         hueShift: Math.random() > 0.55
       });
-      playLaunch();
+      playLaunch(x);
     }
 
     function addSpark(p) {
@@ -312,7 +408,7 @@
       flash = Math.min(1, flash + (kind === "heart" || kind === "crossette" ? 0.9 : 0.5) * scale);
       shake = Math.min(10, shake + 3.4 * scale);
       waves.push({ x, y, r: 4, life: 1, color: pick(palette) });
-      playBurst(scale, kind);
+      playBurst(scale, kind, x);
 
       if (kind === "crossette") {
         for (let i = 0; i < 6; i++) {
@@ -454,13 +550,13 @@
       if (!greeting) {
         if (t < SHOW * 0.28) {
           titleEl.textContent = "夜空初燃";
-          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "第一幕 · 点击可提前进入" : "点击开启烟花音效";
+          hintEl.textContent = "第一幕 · 点击可提前进入";
         } else if (t < SHOW * 0.68) {
           titleEl.textContent = "烟花盛放";
-          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "第二幕 · 点击可提前进入" : "点击开启烟花音效";
+          hintEl.textContent = "第二幕 · 点击可提前进入";
         } else {
           titleEl.textContent = "冬夜将至";
-          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "终章绽放 · 即将进入" : "点击开启烟花音效";
+          hintEl.textContent = "终章绽放 · 即将进入";
         }
       }
 
@@ -644,7 +740,7 @@
             });
           }
           s.crackle = false;
-          playCrackle();
+          playCrackle(s.x);
         }
         if (s.life <= 0) {
           sparks.splice(i, 1);
@@ -695,6 +791,7 @@
 
       flash = Math.max(0, flash * 0.86);
       flashEl.style.opacity = String(flash * 0.55);
+      if (!audio.unlocked) ensureAudio();
 
       if (!greeting && t >= SHOW) startGreet();
       if (greeting && !leaving && (now - greetAt) / 1000 >= GREET) go();
@@ -706,8 +803,12 @@
       if (!greeting && elapsed > 0.8) startGreet();
       else if (greeting && (performance.now() - greetAt) / 1000 > 0.7) go();
     });
+    ["pointerdown", "touchstart", "keydown", "click"].forEach((evt) => {
+      addEventListener(evt, ensureAudio, { passive: true });
+    });
     addEventListener("resize", resize);
     resize();
+    ensureAudio();
     requestAnimationFrame(frame);
   </script>
 </body>
