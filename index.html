@@ -118,7 +118,7 @@
     <p class="kicker">FOR YOU</p>
     <h1 id="title">冬夜将至</h1>
     <div class="bar"><i id="progress"></i></div>
-    <p class="hint" id="hint">烟花盛典进行中 · 点击可提前进入</p>
+    <p class="hint" id="hint">点击开启烟花音效 · 再点可提前进入</p>
   </div>
   <div class="flash" id="flash"></div>
   <div class="greet" id="greet" aria-hidden="true">
@@ -167,6 +167,98 @@
     let flash = 0;
     let shake = 0;
     let painted = false;
+    const audio = { ctx: null, master: null, noise: null };
+
+    function ensureAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audio.ctx) {
+        const ac = new AC();
+        const master = ac.createGain();
+        master.gain.value = 0.72;
+        master.connect(ac.destination);
+        const noise = ac.createBuffer(1, ac.sampleRate * 1.2, ac.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        audio.ctx = ac;
+        audio.master = master;
+        audio.noise = noise;
+      }
+      if (audio.ctx.state === "suspended") audio.ctx.resume();
+    }
+
+    function playLaunch() {
+      if (!audio.ctx || audio.ctx.state !== "running") return;
+      const t = audio.ctx.currentTime;
+      const osc = audio.ctx.createOscillator();
+      const gain = audio.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(160 + Math.random() * 40, t);
+      osc.frequency.exponentialRampToValueAtTime(680 + Math.random() * 160, t + 0.52);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.045, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.58);
+      osc.connect(gain);
+      gain.connect(audio.master);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    }
+
+    function playBurst(scale, kind) {
+      if (!audio.ctx || audio.ctx.state !== "running") return;
+      const t = audio.ctx.currentTime;
+      const boom = audio.ctx.createBufferSource();
+      boom.buffer = audio.noise;
+      const filter = audio.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(kind === "willow" ? 900 : 1400, t);
+      filter.frequency.exponentialRampToValueAtTime(180, t + 0.38);
+      const noiseGain = audio.ctx.createGain();
+      const peak = Math.min(0.28, 0.12 + 0.1 * scale);
+      noiseGain.gain.setValueAtTime(0.0001, t);
+      noiseGain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      boom.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audio.master);
+      boom.start(t);
+      boom.stop(t + 0.45);
+
+      const thump = audio.ctx.createOscillator();
+      const thumpGain = audio.ctx.createGain();
+      thump.type = "sine";
+      thump.frequency.setValueAtTime(kind === "heart" ? 78 : 92, t);
+      thump.frequency.exponentialRampToValueAtTime(38, t + 0.28);
+      thumpGain.gain.setValueAtTime(0.0001, t);
+      thumpGain.gain.exponentialRampToValueAtTime(0.16 * scale, t + 0.01);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      thump.connect(thumpGain);
+      thumpGain.connect(audio.master);
+      thump.start(t);
+      thump.stop(t + 0.34);
+    }
+
+    function playCrackle() {
+      if (!audio.ctx || audio.ctx.state !== "running") return;
+      const t = audio.ctx.currentTime;
+      for (let i = 0; i < 5; i++) {
+        const src = audio.ctx.createBufferSource();
+        src.buffer = audio.noise;
+        const gain = audio.ctx.createGain();
+        const filter = audio.ctx.createBiquadFilter();
+        filter.type = "highpass";
+        filter.frequency.value = 1800;
+        const startAt = t + i * 0.028 + Math.random() * 0.02;
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.05, startAt + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.05);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audio.master);
+        src.start(startAt);
+        src.stop(startAt + 0.06);
+      }
+    }
 
     function rand(a, b) { return a + Math.random() * (b - a); }
     function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
@@ -202,6 +294,7 @@
         trail: [],
         hueShift: Math.random() > 0.55
       });
+      playLaunch();
     }
 
     function addSpark(p) {
@@ -219,6 +312,7 @@
       flash = Math.min(1, flash + (kind === "heart" || kind === "crossette" ? 0.9 : 0.5) * scale);
       shake = Math.min(10, shake + 3.4 * scale);
       waves.push({ x, y, r: 4, life: 1, color: pick(palette) });
+      playBurst(scale, kind);
 
       if (kind === "crossette") {
         for (let i = 0; i < 6; i++) {
@@ -337,7 +431,10 @@
       }
       leaving = true;
       document.body.classList.add("leave");
-      setTimeout(() => { location.replace("./winter.html"); }, reduce ? 80 : 780);
+      setTimeout(() => {
+        sessionStorage.setItem("fwIntro", "1");
+        location.replace("./圣诞.html");
+      }, reduce ? 80 : 780);
     }
 
     function paintSky() {
@@ -357,13 +454,13 @@
       if (!greeting) {
         if (t < SHOW * 0.28) {
           titleEl.textContent = "夜空初燃";
-          hintEl.textContent = "第一幕 · 点击可提前进入";
+          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "第一幕 · 点击可提前进入" : "点击开启烟花音效";
         } else if (t < SHOW * 0.68) {
           titleEl.textContent = "烟花盛放";
-          hintEl.textContent = "第二幕 · 点击可提前进入";
+          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "第二幕 · 点击可提前进入" : "点击开启烟花音效";
         } else {
           titleEl.textContent = "冬夜将至";
-          hintEl.textContent = "终章绽放 · 即将进入";
+          hintEl.textContent = audio.ctx && audio.ctx.state === "running" ? "终章绽放 · 即将进入" : "点击开启烟花音效";
         }
       }
 
@@ -547,6 +644,7 @@
             });
           }
           s.crackle = false;
+          playCrackle();
         }
         if (s.life <= 0) {
           sparks.splice(i, 1);
@@ -603,6 +701,7 @@
     }
 
     canvas.addEventListener("pointerdown", () => {
+      ensureAudio();
       const elapsed = (performance.now() - start) / 1000;
       if (!greeting && elapsed > 0.8) startGreet();
       else if (greeting && (performance.now() - greetAt) / 1000 > 0.7) go();
