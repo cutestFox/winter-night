@@ -53,6 +53,11 @@
       font-size: 12px; letter-spacing: 0.22em;
       color: rgba(255, 230, 214, .46);
     }
+    .hint.need-sound {
+      color: #ffe7b0;
+      letter-spacing: 0.18em;
+      text-shadow: 0 0 16px rgba(255, 196, 110, .45);
+    }
     .flash {
       position: fixed; inset: 0; z-index: 3; pointer-events: none;
       background: radial-gradient(circle at 50% 38%, rgba(255, 248, 226, .78), rgba(255, 150, 80, .16) 32%, transparent 66%);
@@ -114,6 +119,7 @@
 </head>
 <body>
   <canvas id="sky" aria-label="烟花加载动画"></canvas>
+  <audio id="fwAudio" playsinline webkit-playsinline preload="auto"></audio>
   <div class="hud">
     <p class="kicker">FOR YOU</p>
     <h1 id="title">冬夜将至</h1>
@@ -167,21 +173,115 @@
     let flash = 0;
     let shake = 0;
     let painted = false;
-    const audio = { ctx: null, master: null, noise: null, unlocked: false };
+    const audio = {
+      ctx: null, master: null, noise: null, unlocked: false,
+      pending: [], html: null, htmlUrl: null, announced: false
+    };
+
+    function encodeWav(samples, sampleRate) {
+      const n = samples.length;
+      const buf = new ArrayBuffer(44 + n * 2);
+      const view = new DataView(buf);
+      const writeStr = (offset, text) => {
+        for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + n * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, n * 2, true);
+      let offset = 44;
+      for (let i = 0; i < n; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+      return new Blob([buf], { type: "audio/wav" });
+    }
+
+    function makeBoomSamples(sampleRate) {
+      const n = Math.floor(sampleRate * 1.15);
+      const samples = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / sampleRate;
+        const env = Math.exp(-t * 3.4);
+        const boom = Math.sin(2 * Math.PI * (92 - t * 48) * t) * env * 0.95;
+        const noise = (Math.random() * 2 - 1) * Math.exp(-t * 7.5) * 0.55;
+        const crack = t < 0.08 ? (Math.random() * 2 - 1) * (1 - t / 0.08) * 0.7 : 0;
+        samples[i] = boom + noise + crack;
+      }
+      return samples;
+    }
+
+    function ensureHtmlAudio() {
+      if (audio.html) return audio.html;
+      const el = document.getElementById("fwAudio");
+      if (!el) return null;
+      const wav = encodeWav(makeBoomSamples(22050), 22050);
+      audio.htmlUrl = URL.createObjectURL(wav);
+      el.src = audio.htmlUrl;
+      el.volume = 1;
+      el.setAttribute("playsinline", "true");
+      audio.html = el;
+      return el;
+    }
+
+    function playHtmlBoom() {
+      const el = ensureHtmlAudio();
+      if (!el) return;
+      try {
+        el.currentTime = 0;
+        const p = el.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+
+    function markAudioReady() {
+      if (!audio.ctx || audio.ctx.state !== "running") {
+        audio.unlocked = false;
+        return;
+      }
+      const wasLocked = !audio.unlocked;
+      audio.unlocked = true;
+      kickAudio();
+      const queued = audio.pending.splice(0, audio.pending.length);
+      queued.forEach((fn) => {
+        try { fn(); } catch (e) {}
+      });
+      if (wasLocked && !audio.announced) {
+        audio.announced = true;
+        playHtmlBoom();
+      }
+    }
 
     function ensureAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      ensureHtmlAudio();
+      if (!AC) {
+        if (!audio.announced) {
+          audio.announced = true;
+          playHtmlBoom();
+        }
+        return;
+      }
       if (!audio.ctx) {
         const ac = new AC();
         const master = ac.createGain();
-        master.gain.value = 1;
+        master.gain.value = 1.15;
         const comp = ac.createDynamicsCompressor();
-        comp.threshold.value = -16;
-        comp.knee.value = 18;
-        comp.ratio.value = 8;
+        comp.threshold.value = -18;
+        comp.knee.value = 16;
+        comp.ratio.value = 6;
         comp.attack.value = 0.003;
-        comp.release.value = 0.18;
+        comp.release.value = 0.16;
         master.connect(comp);
         comp.connect(ac.destination);
         const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
@@ -192,12 +292,13 @@
         audio.noise = noise;
       }
       if (audio.ctx.state === "suspended") {
-        audio.ctx.resume().then(() => {
-          audio.unlocked = audio.ctx.state === "running";
-          if (audio.unlocked) kickAudio();
-        }).catch(() => {});
+        audio.unlocked = false;
+        const resume = audio.ctx.resume();
+        if (resume && resume.then) {
+          resume.then(markAudioReady).catch(() => { audio.unlocked = false; });
+        }
       } else {
-        audio.unlocked = audio.ctx.state === "running";
+        markAudioReady();
       }
     }
 
@@ -226,6 +327,10 @@
     function playWhenReady(fn) {
       ensureAudio();
       if (audio.ctx && audio.ctx.state === "running") fn();
+      else {
+        audio.pending.push(fn);
+        if (audio.pending.length > 10) audio.pending.shift();
+      }
     }
 
     function playLaunch(x) {
@@ -238,7 +343,7 @@
         whistle.frequency.setValueAtTime(420 + Math.random() * 80, t);
         whistle.frequency.exponentialRampToValueAtTime(1480 + Math.random() * 220, t + 0.62);
         whistleGain.gain.setValueAtTime(0.0001, t);
-        whistleGain.gain.exponentialRampToValueAtTime(0.11, t + 0.06);
+        whistleGain.gain.exponentialRampToValueAtTime(0.16, t + 0.06);
         whistleGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.68);
         whistle.connect(whistleGain);
         whistleGain.connect(dest);
@@ -254,7 +359,7 @@
         whooshFilter.Q.value = 0.8;
         const whooshGain = audio.ctx.createGain();
         whooshGain.gain.setValueAtTime(0.0001, t);
-        whooshGain.gain.exponentialRampToValueAtTime(0.08, t + 0.08);
+        whooshGain.gain.exponentialRampToValueAtTime(0.14, t + 0.08);
         whooshGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
         whoosh.connect(whooshFilter);
         whooshFilter.connect(whooshGain);
@@ -276,7 +381,7 @@
         thump.frequency.setValueAtTime(kind === "heart" ? 96 : 118, t);
         thump.frequency.exponentialRampToValueAtTime(32, t + 0.38);
         thumpGain.gain.setValueAtTime(0.0001, t);
-        thumpGain.gain.exponentialRampToValueAtTime(0.55 * power, t + 0.012);
+        thumpGain.gain.exponentialRampToValueAtTime(0.82 * power, t + 0.012);
         thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
         thump.connect(thumpGain);
         thumpGain.connect(dest);
@@ -291,7 +396,7 @@
         boomFilter.frequency.exponentialRampToValueAtTime(160, t + 0.55);
         const boomGain = audio.ctx.createGain();
         boomGain.gain.setValueAtTime(0.0001, t);
-        boomGain.gain.exponentialRampToValueAtTime(0.42 * power, t + 0.01);
+        boomGain.gain.exponentialRampToValueAtTime(0.68 * power, t + 0.01);
         boomGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
         boom.connect(boomFilter);
         boomFilter.connect(boomGain);
@@ -306,7 +411,7 @@
         crackFilter.frequency.value = 1600;
         const crackGain = audio.ctx.createGain();
         crackGain.gain.setValueAtTime(0.0001, t);
-        crackGain.gain.exponentialRampToValueAtTime(0.22 * power, t + 0.004);
+        crackGain.gain.exponentialRampToValueAtTime(0.34 * power, t + 0.004);
         crackGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
         crack.connect(crackFilter);
         crackFilter.connect(crackGain);
@@ -321,7 +426,7 @@
         rumbleFilter.frequency.value = 220;
         const rumbleGain = audio.ctx.createGain();
         rumbleGain.gain.setValueAtTime(0.0001, t + 0.04);
-        rumbleGain.gain.exponentialRampToValueAtTime(0.16 * power, t + 0.1);
+        rumbleGain.gain.exponentialRampToValueAtTime(0.26 * power, t + 0.1);
         rumbleGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
         rumble.connect(rumbleFilter);
         rumbleFilter.connect(rumbleGain);
@@ -557,6 +662,12 @@
         } else {
           titleEl.textContent = "冬夜将至";
           hintEl.textContent = "终章绽放 · 即将进入";
+        }
+        if (!audio.unlocked) {
+          hintEl.textContent = "轻触屏幕开启烟花声音";
+          hintEl.classList.add("need-sound");
+        } else {
+          hintEl.classList.remove("need-sound");
         }
       }
 
@@ -798,13 +909,28 @@
     }
 
     canvas.addEventListener("pointerdown", () => {
+      const waitingForSound = !audio.unlocked;
       ensureAudio();
+      playHtmlBoom();
+      if (waitingForSound) return;
       const elapsed = (performance.now() - start) / 1000;
       if (!greeting && elapsed > 0.8) startGreet();
       else if (greeting && (performance.now() - greetAt) / 1000 > 0.7) go();
     });
-    ["pointerdown", "touchstart", "keydown", "click"].forEach((evt) => {
-      addEventListener(evt, ensureAudio, { passive: true });
+    ["pointerdown", "touchstart", "touchend", "keydown", "click"].forEach((evt) => {
+      addEventListener(evt, () => {
+        ensureAudio();
+        if (!audio.unlocked) playHtmlBoom();
+      }, { passive: true });
+    });
+    const unlockFromWeixin = () => {
+      ensureAudio();
+      playHtmlBoom();
+    };
+    if (window.WeixinJSBridge) unlockFromWeixin();
+    else document.addEventListener("WeixinJSBridgeReady", unlockFromWeixin, false);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) ensureAudio();
     });
     addEventListener("resize", resize);
     resize();
