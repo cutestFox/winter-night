@@ -3,7 +3,7 @@ pages:
   image: alpine:latest
   script:
     - mkdir -p public
-    - cp index.html *.jpg public/
+    - cp *.html *.jpg public/
   artifacts:
     paths:
       - public
